@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useTelemetry } from './hooks/useTelemetry';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
@@ -36,13 +36,15 @@ export default function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const telemetry = useTelemetry();
 
+  const mainRef = useRef<HTMLElement>(null);
+  const previousPage = useRef(page);
   useEffect(() => {
-    // Show onboarding tour automatically on first visit if not completed
-    const completed = localStorage.getItem('twinguard_onboarding_completed');
-    if (!completed) {
-      setIsTourOpen(true);
+    if (previousPage.current !== page) {
+      mainRef.current?.scrollTo(0, 0);
+      mainRef.current?.focus();
+      previousPage.current = page;
     }
-  }, []);
+  }, [page]);
 
   const renderPage = () => {
     switch (page) {
@@ -63,20 +65,19 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <a href="#page-content" className="skip-link">Skip to content</a>
       <Sidebar
         currentPage={page}
         onNavigate={setPage}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        onOpenTour={() => setIsTourOpen(true)}
       />
       <Header
         connected={telemetry.connected}
         latest={telemetry.latest}
-        currentPage={page}
+        paused={telemetry.paused}
         onOpenTour={() => setIsTourOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
       />
-      <main className="main-content">
+      <main id="page-content" ref={mainRef} tabIndex={-1} className="main-content">
         {renderPage()}
       </main>
 
@@ -90,6 +91,9 @@ export default function App() {
       {/* Settings & Safety Controls Modal */}
       <SettingsModal
         isOpen={isSettingsOpen}
+        paused={telemetry.paused}
+        setPaused={telemetry.setPaused}
+        latest={telemetry.latest}
         onClose={() => setIsSettingsOpen(false)}
       />
     </div>

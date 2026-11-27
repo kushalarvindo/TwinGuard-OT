@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { SystemStatus } from '../types';
 import { CheckCircle2, XCircle } from 'lucide-react';

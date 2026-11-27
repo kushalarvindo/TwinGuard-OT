@@ -1,4 +1,3 @@
-import React from 'react';
 import { useTelemetry } from '../hooks/useTelemetry';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import ThreeTankRig from '../components/ThreeTankRig';
@@ -13,7 +12,7 @@ export default function DigitalTwinPage({ telemetry }: Props) {
   const { latest, history } = telemetry;
 
   if (!latest) {
-    return <div className="loading-state"><div className="spinner" />Connecting...</div>;
+    return <div className="loading-state"><div className="spinner" />Waiting for the first tank reading. Check that the simulator is running.</div>;
   }
 
   const chartData = history.slice(-200).map(f => ({
@@ -29,8 +28,8 @@ export default function DigitalTwinPage({ telemetry }: Props) {
   return (
     <div>
       <div className="page-header">
-        <div className="page-title">Digital Twin</div>
-        <div className="page-sub">True physical state vs. reported sensor state — ground-truth comparison</div>
+        <h1 className="page-title">Digital twin</h1>
+        <div className="page-sub">Compare the simulated tank with the sensor. The residual chart shows how far the sensor is from the model’s prediction.</div>
       </div>
 
       {isSpoofed && (
@@ -42,12 +41,12 @@ export default function DigitalTwinPage({ telemetry }: Props) {
       {/* True vs Sensor comparison */}
       <div className="grid-3" style={{ marginBottom: 14 }}>
         <div className="metric-card" style={{ borderColor: 'rgba(59,130,246,0.2)' }}>
-          <div className="metric-label">True Level</div>
+          <div className="metric-label">Simulated level</div>
           <div className="metric-value" style={{ color: 'var(--color-blue)' }}>
             {latest.true_level.toFixed(2)}
             <span className="metric-unit">%</span>
           </div>
-          <div className="metric-sub">Physical process — ground truth</div>
+          <div className="metric-sub">Level calculated by the tank simulator</div>
         </div>
         <div className="metric-card" style={{ borderColor: isSpoofed ? 'rgba(239,68,68,0.3)' : 'rgba(20,184,166,0.2)' }}>
           <div className="metric-label">Reported Level</div>
@@ -55,15 +54,14 @@ export default function DigitalTwinPage({ telemetry }: Props) {
             {latest.sensor_level.toFixed(2)}
             <span className="metric-unit">%</span>
           </div>
-          <div className="metric-sub">{isSpoofed ? '⚠ Spoofed value — PLC deceived' : 'Sensor with noise'}</div>
+          <div className="metric-sub">{isSpoofed ? 'Sensor override active' : 'Reading sent to the controller'}</div>
         </div>
         <div className="metric-card" style={{ borderColor: diff > 10 ? 'rgba(239,68,68,0.3)' : 'rgba(255,255,255,0.07)' }}>
-          <div className="metric-label">Discrepancy</div>
+          <div className="metric-label">Tank-to-sensor gap</div>
           <div className="metric-value" style={{ color: diff > 10 ? 'var(--color-red)' : diff > 5 ? 'var(--color-amber)' : 'var(--color-green)' }}>
-            {diff.toFixed(2)}
-            <span className="metric-unit">%</span>
+            {diff.toFixed(2)}<span className="metric-unit"> pp</span>
           </div>
-          <div className="metric-sub">{diff > 10 ? 'ANOMALY — Residual threshold exceeded' : diff > 5 ? 'Elevated residual' : 'Within tolerance'}</div>
+          <div className="metric-sub">Difference in percentage points</div>
         </div>
       </div>
 
@@ -71,11 +69,10 @@ export default function DigitalTwinPage({ telemetry }: Props) {
       <div className="panel" style={{ marginBottom: 14 }}>
         <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className="panel-title">3D Cyber-Physical Digital Twin Rig</span>
-            <span className="badge blue">PBR REAL-TIME</span>
+            <span className="panel-title">Tank model</span>
           </div>
           <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            Physical Ground Truth (Left) vs. Sensor Reported (Right)
+            Simulated tank on the left · sensor reading on the right
           </span>
         </div>
         <div className="panel-body no-pad">
@@ -103,7 +100,7 @@ export default function DigitalTwinPage({ telemetry }: Props) {
               <YAxis domain={[0, 100]} tick={{ fontSize: 9, fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} width={28} unit="%" />
               <Tooltip
                 contentStyle={{ background: 'var(--bg-overlay)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 11 }}
-                formatter={(v: number, name: string) => [v.toFixed(2) + '%', name]}
+                formatter={v => Number(v).toFixed(2) + '%'}
               />
               <ReferenceLine y={latest.high_threshold} stroke="var(--color-amber)" strokeDasharray="3 3" strokeOpacity={0.4} label={{ value: 'High', fontSize: 9, fill: 'var(--color-amber)' }} />
               <ReferenceLine y={latest.setpoint} stroke="var(--color-green)" strokeDasharray="3 3" strokeOpacity={0.4} label={{ value: 'SP', fontSize: 9, fill: 'var(--color-green)' }} />
@@ -118,16 +115,15 @@ export default function DigitalTwinPage({ telemetry }: Props) {
       {/* Residual chart */}
       <div className="panel" style={{ marginBottom: 14 }}>
         <div className="panel-header">
-          <span className="panel-title">Physical Residual |True − Sensor|</span>
-          <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Threshold: 10%</span>
+          <span className="panel-title">Model residual</span>
+          <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Distance between model and sensor · percentage points</span>
         </div>
         <div className="panel-body" style={{ padding: '12px 4px 4px' }}>
           <ResponsiveContainer width="100%" height={120}>
             <LineChart data={chartData}>
               <XAxis dataKey="t" tick={{ fontSize: 9, fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-              <YAxis tick={{ fontSize: 9, fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} width={28} unit="%" />
+              <YAxis tick={{ fontSize: 9, fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} width={40} unit=" pp" />
               <Tooltip contentStyle={{ background: 'var(--bg-overlay)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 11 }} />
-              <ReferenceLine y={10} stroke="var(--color-red)" strokeDasharray="3 3" strokeOpacity={0.5} label={{ value: 'Threshold', fontSize: 9, fill: 'var(--color-red)' }} />
               <Line type="monotone" dataKey="residual" stroke="var(--chart-amber)" dot={false} strokeWidth={1.5} name="Residual" isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>

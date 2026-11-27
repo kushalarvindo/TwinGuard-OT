@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useTelemetry } from '../hooks/useTelemetry';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 
 interface Props { telemetry: ReturnType<typeof useTelemetry>; }
 
-type Window = '30s' | '1m' | '5m' | '10m';
-const WINDOW_SAMPLES: Record<Window, number> = { '30s': 150, '1m': 300, '5m': 600, '10m': 600 };
+const windows = [10, 30, 60] as const;
+type Window = (typeof windows)[number];
 
 function fmtTime(ts: number) {
   return new Date(ts * 1000).toLocaleTimeString(undefined, { hour12: false });
@@ -13,9 +13,9 @@ function fmtTime(ts: number) {
 
 export default function TelemetryPage({ telemetry }: Props) {
   const { latest, history, paused, setPaused } = telemetry;
-  const [window_, setWindow] = useState<Window>('1m');
+  const [window_, setWindow] = useState<Window>(30);
 
-  const data = history.slice(-WINDOW_SAMPLES[window_]).map(f => ({
+  const data = history.filter(f => latest && f.timestamp >= latest.timestamp - window_).map(f => ({
     t: fmtTime(f.timestamp),
     tank_level: f.sensor_level,
     true_level: f.true_level,
@@ -26,27 +26,28 @@ export default function TelemetryPage({ telemetry }: Props) {
   }));
 
   if (!latest) {
-    return <div className="loading-state"><div className="spinner" />Connecting...</div>;
+    return <div className="loading-state"><div className="spinner" />Waiting for readings from the simulator.</div>;
   }
 
-  const windowBtns: Window[] = ['30s', '1m', '5m', '10m'];
+
 
   return (
     <div>
       <div className="page-header" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <div>
-          <div className="page-title">Live Telemetry</div>
-          <div className="page-sub">Real-time sensor and process data streams</div>
+          <h1 className="page-title">Sensor readings</h1>
+          <div className="page-sub">Choose how much recent history to show. Pause readings to inspect a point on a chart.</div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span style={{ fontSize: 10, color: 'var(--text-muted)', marginRight: 4 }}>Window:</span>
-          {windowBtns.map(w => (
+          {windows.map(w => (
             <button
               key={w}
+              aria-pressed={window_ === w}
               className={`btn btn-ghost`}
               style={{ padding: '4px 10px', fontSize: 11, ...(window_ === w ? { background: 'var(--color-blue-bg)', color: 'var(--color-blue)', borderColor: 'rgba(59,130,246,0.3)' } : {}) }}
               onClick={() => setWindow(w)}
-            >{w}</button>
+            >{w}s</button>
           ))}
           <button
             className={`btn ${paused ? 'btn-primary' : 'btn-ghost'}`}
@@ -64,7 +65,7 @@ export default function TelemetryPage({ telemetry }: Props) {
           { label: 'Tank Level', value: latest.sensor_level.toFixed(1), unit: '%', color: 'var(--color-blue)' },
           { label: 'Inflow', value: latest.inflow.toFixed(3), unit: '%/s', color: 'var(--color-green)' },
           { label: 'Outflow', value: latest.outflow.toFixed(3), unit: '%/s', color: 'var(--color-teal)' },
-          { label: 'Residual', value: latest.residual.toFixed(2), unit: '%', color: latest.residual > 10 ? 'var(--color-red)' : 'var(--text-primary)' },
+          { label: 'Model residual', value: latest.residual.toFixed(2), unit: ' pp', color: latest.residual > 10 ? 'var(--color-red)' : 'var(--text-primary)' },
         ].map(m => (
           <div className="metric-card" key={m.label}>
             <div className="metric-label">{m.label}</div>
@@ -79,7 +80,7 @@ export default function TelemetryPage({ telemetry }: Props) {
       {[
         { title: 'Tank Level', keys: [{ k: 'tank_level', name: 'Sensor', color: 'var(--chart-teal)', dash: false }, { k: 'true_level', name: 'True', color: 'var(--chart-blue)', dash: true }], refLines: [{ y: latest.high_threshold, color: 'var(--color-amber)' }, { y: latest.setpoint, color: 'var(--color-green)' }], unit: '%', domain: [0, 100] as [number, number] },
         { title: 'Inflow / Outflow', keys: [{ k: 'inflow', name: 'Inflow', color: 'var(--chart-green)', dash: false }, { k: 'outflow', name: 'Outflow', color: 'var(--chart-red)', dash: false }], refLines: [], unit: '%/s', domain: [0, 4] as [number, number] },
-        { title: 'Physical Residual', keys: [{ k: 'residual', name: 'Residual', color: 'var(--chart-amber)', dash: false }], refLines: [{ y: 10, color: 'var(--color-red)' }], unit: '%', domain: [0, 60] as [number, number] },
+        { title: 'Model residual', keys: [{ k: 'residual', name: 'Residual', color: 'var(--chart-amber)', dash: false }], refLines: [{ y: 10, color: 'var(--color-red)' }], unit: ' pp', domain: [0, 60] as [number, number] },
         { title: 'Modbus Request Rate', keys: [{ k: 'request_rate', name: 'Rate', color: 'var(--chart-purple)', dash: false }], refLines: [{ y: 30, color: 'var(--color-amber)' }], unit: 'r/s', domain: [0, 200] as [number, number] },
       ].map(chart => (
         <div className="panel" key={chart.title} style={{ marginBottom: 12 }}>

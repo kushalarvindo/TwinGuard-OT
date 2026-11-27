@@ -1,328 +1,92 @@
-import React, { useState } from 'react';
-import type { TelemetryFrame } from '../types';
-import { useTelemetry } from '../hooks/useTelemetry';
-import {
-  AreaChart, Area, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine
-} from 'recharts';
-import { Zap, Box, Layers } from 'lucide-react';
+import { useState } from 'react';
+import { Activity, Box, Droplets, Waves } from 'lucide-react';
+import { Area, AreaChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import ThreeTankRig from '../components/ThreeTankRig';
+import type { useTelemetry } from '../hooks/useTelemetry';
 
-interface Props {
-  telemetry: ReturnType<typeof useTelemetry>;
-}
-
-function TankVisualization({ frame }: { frame: TelemetryFrame }) {
-  const trueH = Math.max(0, Math.min(100, frame.true_level));
-  const sensorH = Math.max(0, Math.min(100, frame.sensor_level));
-  const delta = Math.abs(trueH - sensorH);
-  const isDiverged = delta > 5.0 || frame.sensor_spoofed;
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-      {/* Top Synchronization Delta Badge */}
-      <div style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '3px 10px',
-        borderRadius: 9999,
-        fontSize: 11,
-        background: isDiverged ? 'rgba(239, 68, 68, 0.12)' : 'rgba(56, 189, 248, 0.10)',
-        border: `1px solid ${isDiverged ? 'rgba(239, 68, 68, 0.35)' : 'rgba(56, 189, 248, 0.25)'}`,
-        color: isDiverged ? 'var(--color-red)' : 'var(--color-teal)',
-        fontFamily: "'JetBrains Mono', monospace",
-        fontWeight: 600,
-      }}>
-        <span>{isDiverged ? '⚡ SENSOR / GROUND-TRUTH DIVERGENCE' : '✔ PROCESS SYNCHRONIZED'}</span>
-        <span>•</span>
-        <span>Δ = {delta.toFixed(2)}%</span>
-      </div>
-
-      <div className="tank-wrapper">
-        {/* Pump */}
-        <div className="flow-component" style={{ alignItems: 'flex-end', paddingBottom: 80 }}>
-          <div className={`flow-box ${frame.pump_state === 1 ? 'online' : 'offline'}`} style={{ minWidth: 64 }}>
-            PUMP
-          </div>
-          <div className="flow-label" style={{ marginTop: 4 }}>
-            {frame.pump_state === 1 ? 'ON (15 L/s)' : 'IDLE'}
-          </div>
-        </div>
-
-        {/* Calibrated Scale */}
-        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: 160, padding: '4px 0', fontSize: 9, color: 'var(--text-muted)', fontFamily: 'monospace', textAlign: 'right', marginRight: 4 }}>
-          <span>100%</span>
-          <span style={{ color: 'var(--color-amber)' }}>80% (H)</span>
-          <span style={{ color: 'var(--color-green)' }}>70% (SP)</span>
-          <span style={{ color: 'var(--color-blue)' }}>30% (L)</span>
-          <span>0%</span>
-        </div>
-
-        {/* True Level Tank */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 600, letterSpacing: '0.05em' }}>TRUE LEVEL</div>
-          <div className="tank-body">
-            <div
-              className="tank-fill true"
-              style={{ height: `${trueH}%` }}
-            />
-            {/* Threshold lines */}
-            <div
-              className="threshold-line high"
-              style={{ bottom: `${frame.high_threshold}%` }}
-              title="High Threshold (80%)"
-            />
-            <div
-              className="threshold-line low"
-              style={{ bottom: `${frame.low_threshold}%` }}
-              title="Low Threshold (30%)"
-            />
-            <div
-              className="threshold-line setpoint"
-              style={{ bottom: `${frame.setpoint}%` }}
-              title="Target Setpoint (70%)"
-            />
-          </div>
-          <div className="tank-value" style={{ color: 'var(--color-blue)' }}>{trueH.toFixed(1)}%</div>
-        </div>
-
-        {/* Sensor Level Tank */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 600, letterSpacing: '0.05em' }}>SENSOR READ</div>
-          <div className="tank-body" style={{ borderColor: isDiverged ? 'rgba(239,68,68,0.5)' : undefined }}>
-            <div
-              className="tank-fill sensor"
-              style={{
-                height: `${sensorH}%`,
-                background: isDiverged ? 'linear-gradient(180deg, #f87171 0%, #ef4444 100%)' : undefined,
-              }}
-            />
-          </div>
-          <div
-            className="tank-value"
-            style={{ color: isDiverged ? 'var(--color-red)' : 'var(--color-teal)' }}
-          >
-            {sensorH.toFixed(1)}%
-            {frame.sensor_spoofed && <span style={{ fontSize: 9, marginLeft: 4, fontWeight: 700 }}>SPOOFED</span>}
-          </div>
-        </div>
-
-        {/* Valve */}
-        <div className="flow-component" style={{ alignItems: 'flex-start', paddingBottom: 80 }}>
-          <div className={`flow-box ${frame.valve_state === 1 ? 'online' : 'offline'}`} style={{ minWidth: 64 }}>
-            VALVE
-          </div>
-          <div className="flow-label" style={{ marginTop: 4 }}>
-            {frame.valve_state === 1 ? 'OPEN (Gravity)' : 'CLOSED'}
-          </div>
-        </div>
-      </div>
+function LevelGauge({ label, value, target, sensor = false }: {
+  label: string; value?: number; target?: number; sensor?: boolean;
+}) {
+  return <figure className={sensor ? 'level-gauge sensor' : 'level-gauge'}>
+    <div className="vessel" aria-hidden="true">
+      {value !== undefined && <div className="water" style={{ height: Math.max(0, Math.min(100, value)) + '%' }} />}
+      {target !== undefined && <div className="target-line" style={{ bottom: target + '%' }} />}
     </div>
-  );
+    <figcaption>{label}<strong>{value === undefined ? '—' : value.toFixed(1) + '%'}</strong></figcaption>
+  </figure>;
 }
 
-function fmtTime(ts: number) {
-  return new Date(ts * 1000).toLocaleTimeString(undefined, { hour12: false });
-}
-
-export default function OverviewPage({ telemetry }: Props) {
+export default function OverviewPage({ telemetry }: { telemetry: ReturnType<typeof useTelemetry> }) {
   const { latest, history } = telemetry;
-  const [rigViewMode, setRigViewMode] = useState<'3d' | '2d'>('3d');
-
-  if (!latest) {
-    return (
-      <div className="loading-state">
-        <div className="spinner" />
-        Connecting to simulation...
-      </div>
-    );
-  }
-
-  const activeAttack = latest.active_attack;
-  const chartData = history.slice(-150).map(f => ({
-    t: fmtTime(f.timestamp),
-    true_level: f.true_level,
-    sensor_level: f.sensor_level,
-    anomaly_score: f.anomaly_score,
+  const [view, setView] = useState<'diagram' | 'model'>('diagram');
+  const data = history.slice(-150).map(frame => ({
+    time: new Date(frame.timestamp * 1000).toLocaleTimeString(),
+    tank: frame.true_level, sensor: frame.sensor_level, score: frame.anomaly_score,
   }));
-
-  const alarmText = ['NORMAL', 'LOW LEVEL', 'HIGH LEVEL', 'SAFETY INTERLOCK'][latest.alarm_state] ?? 'NORMAL';
-
-  return (
-    <div>
-      <div className="page-header">
-        <div className="page-title">Overview</div>
-        <div className="page-sub">Real-time digital twin process state and security status</div>
-      </div>
-
-      {activeAttack && (
-        <div className="attack-active-banner">
-          <Zap size={14} />
-          <strong>ATTACK ACTIVE:</strong>&nbsp;
-          {activeAttack.replace(/_/g, ' ').toUpperCase()}
-          &nbsp;— Monitoring for anomalies
-        </div>
-      )}
-
-      {/* Key metrics row */}
-      <div className="grid-4" style={{ marginBottom: 14 }}>
-        <div className="metric-card">
-          <div className="metric-label">True Level</div>
-          <div className="metric-value">
-            {latest.true_level.toFixed(1)}
-            <span className="metric-unit">%</span>
-          </div>
-          <div className="metric-sub">Setpoint: {latest.setpoint.toFixed(0)}%</div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-label">Sensor Level</div>
-          <div className="metric-value" style={{ color: latest.sensor_spoofed ? 'var(--color-red)' : undefined }}>
-            {latest.sensor_level.toFixed(1)}
-            <span className="metric-unit">%</span>
-          </div>
-          <div className="metric-sub">
-            {latest.sensor_spoofed
-              ? <span style={{ color: 'var(--color-red)' }}>⚠ SPOOFED</span>
-              : `Residual: ${latest.residual.toFixed(1)}%`}
-          </div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-label">Anomaly Score</div>
-          <div className="metric-value" style={{ color: latest.is_anomaly ? 'var(--color-red)' : 'var(--color-green)' }}>
-            {latest.anomaly_score.toFixed(3)}
-          </div>
-          <div className="metric-sub">
-            {latest.is_anomaly
-              ? <span style={{ color: 'var(--color-red)' }}>ANOMALY DETECTED</span>
-              : <span style={{ color: 'var(--color-green)' }}>Normal</span>}
-          </div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-label">PLC Alarm</div>
-          <div className="metric-value" style={{ fontSize: 14, color: latest.alarm_state > 0 ? 'var(--color-amber)' : 'var(--color-green)' }}>
-            {alarmText}
-          </div>
-          <div className="metric-sub">Mode: {latest.plc_mode}</div>
-        </div>
-      </div>
-
-      {/* Tank viz + chart */}
-      <div className="grid-2-1" style={{ marginBottom: 14 }}>
-        <div className="panel">
-          <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="panel-title">Live Physical Process — Water Storage Rig</span>
-              <span className="badge blue">LIVE</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <button
-                className={`btn-sm ${rigViewMode === '3d' ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => setRigViewMode('3d')}
-                style={{ height: 24, fontSize: 11, padding: '0 8px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-              >
-                <Box size={12} />
-                <span>3D Digital Twin</span>
-              </button>
-              <button
-                className={`btn-sm ${rigViewMode === '2d' ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => setRigViewMode('2d')}
-                style={{ height: 24, fontSize: 11, padding: '0 8px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-              >
-                <Layers size={12} />
-                <span>2D Schematic</span>
-              </button>
-            </div>
-          </div>
-          <div className="panel-body no-pad" style={{ padding: rigViewMode === '3d' ? 0 : 16 }}>
-            {rigViewMode === '3d' ? (
-              <ThreeTankRig frame={latest} height={360} />
-            ) : (
-              <>
-                <TankVisualization frame={latest} />
-                {/* Threshold legend */}
-                <div style={{ display: 'flex', gap: 16, justifyContent: 'center', marginTop: 12 }}>
-                  {[
-                    { label: 'Low (30%)', color: 'var(--color-blue)' },
-                    { label: 'Setpoint (70%)', color: 'var(--color-green)' },
-                    { label: 'High (80%)', color: 'var(--color-amber)' },
-                  ].map(t => (
-                    <span key={t.label} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, color: 'var(--text-muted)' }}>
-                      <span style={{ width: 14, height: 1, background: t.color, display: 'inline-block' }} />
-                      {t.label}
-                    </span>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="panel">
-          <div className="panel-header">
-            <span className="panel-title">Process Status</span>
-          </div>
-          <div className="panel-body">
-            <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
-              <tbody>
-                {[
-                  { label: 'Pump', value: latest.pump_state === 1 ? 'ON' : 'OFF', color: latest.pump_state === 1 ? 'var(--color-green)' : 'var(--text-secondary)' },
-                  { label: 'Valve', value: latest.valve_state === 1 ? 'OPEN' : 'CLOSED', color: latest.valve_state === 1 ? 'var(--color-blue)' : 'var(--text-secondary)' },
-                  { label: 'Inflow', value: `${latest.inflow.toFixed(2)} %/s`, color: 'var(--text-primary)' },
-                  { label: 'Outflow', value: `${latest.outflow.toFixed(2)} %/s`, color: 'var(--text-primary)' },
-                  { label: 'Residual', value: `${latest.residual.toFixed(2)}%`, color: latest.residual > 10 ? 'var(--color-red)' : 'var(--text-primary)' },
-                  { label: 'Request Rate', value: `${latest.request_rate.toFixed(1)} r/s`, color: latest.request_rate > 30 ? 'var(--color-amber)' : 'var(--text-primary)' },
-                  { label: 'Overflow', value: latest.is_overflow ? 'YES' : 'No', color: latest.is_overflow ? 'var(--color-red)' : 'var(--text-secondary)' },
-                ].map(row => (
-                  <tr key={row.label}>
-                    <td style={{ padding: '6px 0', color: 'var(--text-muted)', fontWeight: 500 }}>{row.label}</td>
-                    <td style={{ padding: '6px 0', color: row.color, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.value}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      {/* Time-series charts */}
-      <div className="grid-2" style={{ marginBottom: 14 }}>
-        <div className="panel">
-          <div className="panel-header">
-            <span className="panel-title">Tank Level</span>
-            <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>True vs Sensor</span>
-          </div>
-          <div className="panel-body" style={{ padding: '10px 4px 4px' }}>
-            <ResponsiveContainer width="100%" height={120}>
-              <LineChart data={chartData}>
-                <XAxis dataKey="t" tick={{ fontSize: 9, fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                <YAxis domain={[0, 100]} tick={{ fontSize: 9, fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} width={28} />
-                <Tooltip contentStyle={{ background: 'var(--bg-overlay)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 11 }} />
-                <ReferenceLine y={latest.high_threshold} stroke="var(--color-amber)" strokeDasharray="3 3" strokeOpacity={0.4} />
-                <ReferenceLine y={latest.setpoint} stroke="var(--color-green)" strokeDasharray="3 3" strokeOpacity={0.4} />
-                <Line type="monotone" dataKey="true_level" stroke="var(--chart-blue)" dot={false} strokeWidth={1.5} name="True" isAnimationActive={false} />
-                <Line type="monotone" dataKey="sensor_level" stroke="var(--chart-teal)" dot={false} strokeWidth={1.5} strokeDasharray="4 2" name="Sensor" isAnimationActive={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="panel">
-          <div className="panel-header">
-            <span className="panel-title">Anomaly Score</span>
-            <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>ML Detection</span>
-          </div>
-          <div className="panel-body" style={{ padding: '10px 4px 4px' }}>
-            <ResponsiveContainer width="100%" height={120}>
-              <AreaChart data={chartData}>
-                <XAxis dataKey="t" tick={{ fontSize: 9, fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                <YAxis tick={{ fontSize: 9, fill: 'var(--text-muted)' }} tickLine={false} axisLine={false} width={36} />
-                <Tooltip contentStyle={{ background: 'var(--bg-overlay)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 11 }} />
-                <Area type="monotone" dataKey="anomaly_score" stroke="var(--chart-amber)" fill="rgba(245,158,11,0.1)" dot={false} strokeWidth={1.5} name="Score" isAnimationActive={false} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </div>
+  const metrics = [
+    { label: 'Model residual', value: latest && latest.residual.toFixed(2) + ' pp', detail: 'Gap between the predicted level and the sensor, in percentage points.' },
+    { label: 'Detector score', value: latest?.anomaly_score.toFixed(3), detail: latest ? (latest.is_anomaly ? 'The detector flagged this reading.' : 'The detector did not flag this reading.') : 'Appears with the first reading.' },
+    { label: 'Controller alarm', value: latest && (['Clear', 'Low level', 'High level', 'Safety interlock'][latest.alarm_state] ?? 'Unknown'), detail: latest ? 'Controller mode · ' + latest.plc_mode : 'Reported by the simulated controller.' },
+  ];
+  const tooltipStyle = { background: 'var(--bg-overlay)', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: 12 };
+  return <div className="overview">
+    <div className="page-header"><h1 className="page-title">Tank overview</h1>
+      <p className="page-sub">Follow the water level in the simulator and the reading its sensor sends to the controller.</p>
     </div>
-  );
+    {latest?.active_attack && <p className="attack-active-banner">Active simulation scenario · {latest.active_attack.replace(/_/g, ' ')}</p>}
+    <section className="tank-stage" aria-labelledby="tank-title">
+      <div className="tank-description">
+        <Waves size={34} aria-hidden="true" />
+        <h2 id="tank-title">Water tank</h2>
+        <p>{latest ? 'The pump fills the simulated tank. Compare its level with the reading the controller receives.' :
+          'Waiting for the first reading. Start the TwinGuard backend on the lab laptop. This view updates automatically when the simulator sends data.'}</p>
+        {latest && <div className="view-switch" role="group" aria-label="Tank view">
+          <button aria-pressed={view === 'diagram'} onClick={() => setView('diagram')}><Droplets size={15} />Diagram</button>
+          <button aria-pressed={view === 'model'} onClick={() => setView('model')}><Box size={15} />3D model</button>
+        </div>}
+      </div>
+      {view === 'model' && latest ? <ThreeTankRig frame={latest} height={280} /> :
+        <div className="gauge-pair">
+          <LevelGauge label="Simulated tank" value={latest?.true_level} target={latest?.setpoint} />
+          <LevelGauge label="Sensor reading" value={latest?.sensor_level} target={latest?.setpoint} sensor />
+        </div>}
+    </section>
+    <dl className="actuator-strip">
+      {[
+        ['Pump', latest && (latest.pump_state ? 'On' : 'Off')],
+        ['Outlet valve', latest && (latest.valve_state ? 'Open' : 'Closed')],
+        ['Target level', latest && latest.setpoint + '%'],
+        ['Control limits', latest && latest.low_threshold + '% – ' + latest.high_threshold + '%'],
+      ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}
+    </dl>
+    <div className="grid-3 reading-cards">{metrics.map(metric =>
+      <section className="metric-card" key={metric.label}><h2 className="metric-label">{metric.label}</h2>
+        <strong className="reading-number">{metric.value ?? '—'}</strong><p className="metric-sub">{metric.detail}</p>
+      </section>)}</div>
+    <div className="grid-2">
+      <section className="panel"><div className="panel-header"><h2 className="panel-title">Level over time</h2></div>
+        <div className="panel-body"><p className="chart-key">Solid line · simulated tank　 Dashed line · sensor</p>
+        {data.length ? <ResponsiveContainer width="100%" height={160}><LineChart data={data}>
+          <XAxis dataKey="time" minTickGap={48} tick={{ fontSize: 10 }} /><YAxis domain={[0, 100]} width={40} unit="%" />
+          <Tooltip contentStyle={tooltipStyle} />{latest && <ReferenceLine y={latest.setpoint} stroke="var(--text-muted)" strokeDasharray="2 5" />}
+          <Line dataKey="tank" name="Simulated tank" unit="%" stroke="var(--chart-blue)" dot={false} isAnimationActive={false} />
+          <Line dataKey="sensor" name="Sensor reading" unit="%" stroke="var(--chart-purple)" strokeDasharray="5 3" dot={false} isAnimationActive={false} />
+        </LineChart></ResponsiveContainer> : <p className="chart-empty">Level history will appear here.</p>}</div>
+      </section>
+      <section className="panel"><div className="panel-header"><h2 className="panel-title">Detector score over time</h2></div>
+        <div className="panel-body"><p className="chart-key">Use Alerts to see which condition the detector observed.</p>
+        {data.length ? <ResponsiveContainer width="100%" height={160}><AreaChart data={data}>
+          <XAxis dataKey="time" minTickGap={48} tick={{ fontSize: 10 }} /><YAxis width={40} />
+          <Tooltip contentStyle={tooltipStyle} /><Area dataKey="score" name="Detector score" stroke="var(--chart-amber)" fill="var(--color-amber-bg)" isAnimationActive={false} />
+        </AreaChart></ResponsiveContainer> : <p className="chart-empty">Score history will appear here.</p>}</div>
+      </section>
+    </div>
+    {latest && <details className="readout-details"><summary><Activity size={16} /> More process readings</summary>
+      <dl className="actuator-strip">
+        {[
+          ['Inflow', latest.inflow.toFixed(2) + ' %/s'], ['Outflow', latest.outflow.toFixed(2) + ' %/s'],
+          ['Request rate', latest.request_rate.toFixed(1) + ' per second'], ['Overflow', latest.is_overflow ? 'Yes' : 'No'],
+        ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl></details>}
+  </div>;
 }

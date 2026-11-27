@@ -4,6 +4,7 @@ import type { AnomalyEvent } from '../types';
 
 interface UseAlertsReturn {
   events: AnomalyEvent[];
+  loaded: boolean;
   error: string | null;
 }
 
@@ -17,6 +18,7 @@ interface UseAlertsReturn {
  */
 export function useAlerts(pollMs = 1000, limit = 50): UseAlertsReturn {
   const [events, setEvents] = useState<AnomalyEvent[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seqRef = useRef(0);
   const inFlightRef = useRef(false);
@@ -32,6 +34,7 @@ export function useAlerts(pollMs = 1000, limit = 50): UseAlertsReturn {
         const data = await api.detection.alerts(limit);
         if (!cancelled && seq === seqRef.current) {
           setEvents(data);
+          setLoaded(true);
           setError(null);
         }
       } catch (e) {
@@ -49,5 +52,5 @@ export function useAlerts(pollMs = 1000, limit = 50): UseAlertsReturn {
     };
   }, [pollMs, limit]);
 
-  return { events, error };
+  return { events, error, loaded };
 }

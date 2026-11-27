@@ -26,7 +26,7 @@ export function useTelemetry(): UseTelemetryReturn {
 
   useEffect(() => { pausedRef.current = paused; }, [paused]);
 
-  const timeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+  const timeoutRef = useRef<number | undefined>(undefined);
 
   const connect = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN || wsRef.current?.readyState === WebSocket.CONNECTING) {
@@ -36,13 +36,13 @@ export function useTelemetry(): UseTelemetryReturn {
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(`${protocol}://${window.location.host}/ws/telemetry`);
 
-    ws.onopen = () => setConnected(true);
 
     ws.onmessage = (ev) => {
       if (pausedRef.current) return;
       try {
         const msg: WsMessage = JSON.parse(ev.data);
         if (msg.type === 'telemetry' && msg.data) {
+          setConnected(true);
           setLatest(msg.data);
           setHistory((prev) => {
             const next = [...prev, msg.data];
@@ -55,7 +55,7 @@ export function useTelemetry(): UseTelemetryReturn {
     ws.onclose = () => {
       setConnected(false);
       // Reconnect after 2 s
-      timeoutRef.current = setTimeout(connect, 2000);
+      timeoutRef.current = window.setTimeout(connect, 2000);
     };
 
     ws.onerror = () => ws.close();

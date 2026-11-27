@@ -27,10 +27,10 @@ export default function DetectionPage({ telemetry }: Props) {
   // Alert feed = the backend's deduplicated anomaly episodes (one card per anomaly, updated in
   // place). It must NOT be derived from telemetry frames: every 5 Hz frame flagged is_anomaly
   // would otherwise become its own "alert".
-  const { events: alerts } = useAlerts();
+  const { events: alerts, error, loaded } = useAlerts();
   const activeCount = alerts.filter(a => a.status === 'ACTIVE').length;
 
-  const det = latest ? {
+  const det = latest && telemetry.connected && !telemetry.paused ? {
     is_anomaly: latest.is_anomaly,
     anomaly_score: latest.anomaly_score,
   } : null;
@@ -38,8 +38,8 @@ export default function DetectionPage({ telemetry }: Props) {
   return (
     <div>
       <div className="page-header">
-        <div className="page-title">Detection & Alerts</div>
-        <div className="page-sub">Real-time anomaly detection status and alert feed</div>
+        <h1 className="page-title">Alerts</h1>
+        <div className="page-sub">See which readings triggered a check. Repeated observations are grouped into one incident until the condition clears.</div>
       </div>
 
       {/* Detection status */}
@@ -49,54 +49,55 @@ export default function DetectionPage({ telemetry }: Props) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4 }}>
             {det?.is_anomaly
               ? <ShieldOff size={28} color="var(--color-red)" />
-              : <ShieldAlert size={28} color="var(--color-green)" />}
+              : <ShieldAlert size={28} color={det ? 'var(--color-green)' : 'var(--text-muted)'} />}
             <div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: det?.is_anomaly ? 'var(--color-red)' : 'var(--color-green)' }}>
-                {det?.is_anomaly ? 'ANOMALY' : 'NORMAL'}
+              <div style={{ fontSize: 14, fontWeight: 700, color: !det ? 'var(--text-muted)' : det.is_anomaly ? 'var(--color-red)' : 'var(--color-green)' }}>
+                {!det ? (telemetry.paused ? 'Readings paused' : 'Waiting for readings') : det.is_anomaly ? 'Flagged reading' : 'No flag'}
               </div>
-              <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Current status</div>
+              <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>Latest simulator reading</div>
             </div>
           </div>
         </div>
         <div className="metric-card">
           <div className="metric-label">Anomaly Score</div>
-          <div className="metric-value" style={{ color: (det?.anomaly_score ?? 0) > 0.1 ? 'var(--color-red)' : 'var(--text-primary)' }}>
-            {(det?.anomaly_score ?? 0).toFixed(4)}
+          <div className="metric-value" style={{ color: det?.is_anomaly ? 'var(--color-red)' : 'var(--text-primary)' }}>
+            {det ? det.anomaly_score.toFixed(4) : '—'}
           </div>
-          <div className="metric-sub">ML Isolation Forest</div>
+          <div className="metric-sub">Score reported by the detection engine</div>
         </div>
         <div className="metric-card">
-          <div className="metric-label">Anomaly Events</div>
+          <div className="metric-label">Recent incidents</div>
           <div className="metric-value" style={{ color: activeCount > 0 ? 'var(--color-red)' : alerts.length > 0 ? 'var(--color-amber)' : 'var(--text-primary)' }}>
-            {alerts.length}
+            {loaded ? alerts.length : '—'}
           </div>
-          <div className="metric-sub">{activeCount} active · {alerts.length - activeCount} resolved</div>
+          <div className="metric-sub">{loaded ? activeCount + ' active · ' + (alerts.length - activeCount) + ' resolved' : 'Waiting for incident history'}</div>
         </div>
       </div>
 
       {/* Active spoofing indicator */}
-      {latest?.sensor_spoofed && (
+      {det && latest?.sensor_spoofed && (
         <div className="attack-active-banner" style={{ marginBottom: 14 }}>
-          ⚠ SENSOR SPOOFING DETECTED — True level: {latest.true_level.toFixed(1)}% vs Reported: {latest.sensor_level.toFixed(1)}%
-          — Residual: {latest.residual.toFixed(1)}%
+          Simulated sensor override · Tank level {latest.true_level.toFixed(1)}% vs Reported: {latest.sensor_level.toFixed(1)}%
+          · Model residual {latest.residual.toFixed(1)} pp
         </div>
       )}
 
       {/* Alert feed */}
       <div className="panel">
         <div className="panel-header">
-          <span className="panel-title">Alert Feed</span>
-          <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{alerts.length} events</span>
+          <span className="panel-title">Incident history</span>
+          <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Latest 50 incidents</span>
         </div>
+        {error && <p className="feed-notice" role="status">{loaded ? "Could not refresh. Showing the last saved list." : "Incident history is unavailable."} The dashboard will retry automatically.</p>}
         <div style={{ maxHeight: 500, overflowY: 'auto' }}>
           {alerts.length === 0 ? (
             <div className="empty-state">
               <ShieldAlert size={24} style={{ marginBottom: 8, opacity: 0.3 }} />
-              No anomalies detected in this session
+              {loaded ? 'No recorded incidents yet.' : error ? 'No history to display yet.' : 'Loading incident history…'}
             </div>
           ) : (
             alerts.map(e => (
-              <div key={e.id} className="alert-item" style={{ opacity: e.status === 'RESOLVED' ? 0.6 : 1 }}>
+              <div key={e.id} className="alert-item" >
                 <div className={`alert-bar ${barClass(e.severity)}`} />
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -110,7 +111,7 @@ export default function DetectionPage({ telemetry }: Props) {
                   </div>
                   <div className="alert-meta">{e.explanation}</div>
                   <div className="alert-meta">
-                    Score: {e.anomaly_score.toFixed(4)} · Residual: {e.residual.toFixed(1)}% · Level: {e.sensor_level.toFixed(1)}%
+                    Score: {e.anomaly_score.toFixed(4)} · Residual: {e.residual.toFixed(1)} pp · Level: {e.sensor_level.toFixed(1)}%
                     {' · '}{e.severity} · {e.source.replace(/_/g, ' ')}
                   </div>
                   <div className="alert-meta" style={{ marginTop: 2, fontFamily: 'var(--font-mono)', fontSize: 10 }}>
@@ -129,7 +130,7 @@ export default function DetectionPage({ telemetry }: Props) {
         <div className="panel-body no-pad">
           {[
             { id: 'R001', name: 'Unexpected Pump Activation', category: 'PHYSICAL', desc: 'Pump ON while sensor level ≥ high threshold' },
-            { id: 'R002', name: 'Process Residual Violation', category: 'HYBRID', desc: '|True − Sensor| > 10% — indicates spoofing' },
+            { id: 'R002', name: 'Process Residual Violation', category: 'HYBRID', desc: 'Reported level differs from the model reference by more than the configured limit' },
             { id: 'R003', name: 'Impossible Level Rate', category: 'PHYSICAL', desc: 'Rate of change exceeds max physical pump capacity' },
             { id: 'R004', name: 'High Request Rate Flood', category: 'CYBER', desc: 'Modbus request rate > 30 r/s — suspected DoS' },
             { id: 'R005', name: 'Abnormal Setpoint', category: 'HYBRID', desc: 'Setpoint outside safe operating envelope [15%, 90%]' },

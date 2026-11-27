@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { TelemetryFrame } from '../types';
-import { RotateCw, ShieldAlert, Sparkles, CheckCircle2 } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 
 interface Props {
   frame: TelemetryFrame;
@@ -11,7 +11,7 @@ interface Props {
 
 export default function ThreeTankRig({ frame, height = 340 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const controlsRef = useRef<OrbitControls | null>(null);
   const animFrameId = useRef<number | null>(null);
 
@@ -58,7 +58,13 @@ export default function ThreeTankRig({ frame, height = 340 }: Props) {
     camera.position.set(0, 5.5, 12);
 
     // 3. Renderer with PBR Tonemapping & Shadows
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+    } catch {
+      setUnavailable(true);
+      return;
+    }
     renderer.setSize(width, heightPx);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Guard fill-rate
     renderer.shadowMap.enabled = true;
@@ -67,7 +73,7 @@ export default function ThreeTankRig({ frame, height = 340 }: Props) {
     renderer.toneMappingExposure = 1.15;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
-    rendererRef.current = renderer;
+
 
     // 4. OrbitControls
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -379,15 +385,17 @@ export default function ThreeTankRig({ frame, height = 340 }: Props) {
     resizeObserver.observe(container);
 
     // 11. Render Loop with Smooth Spring Interpolation
-    const clock = new THREE.Clock();
+    const started = performance.now();
+    let lastTime = 0;
     let currentTrueHeight = frame.true_level;
     let currentSensorHeight = frame.sensor_level;
 
     const animate = () => {
       animFrameId.current = requestAnimationFrame(animate);
 
-      const delta = clock.getDelta();
-      const time = clock.getElapsedTime();
+      const time = (performance.now() - started) / 1000;
+      const delta = time - lastTime;
+      lastTime = time;
 
       // Smooth liquid interpolation
       const targetTrue = Math.max(1, Math.min(100, trueLevelRef.current));
@@ -458,10 +466,11 @@ export default function ThreeTankRig({ frame, height = 340 }: Props) {
       scene.traverse((child: any) => {
         if (child.geometry) child.geometry.dispose();
         if (child.material) {
-          if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
+          if (Array.isArray(child.material)) child.material.forEach((material: { dispose(): void }) => material.dispose());
           else child.material.dispose();
         }
       });
+      controls.dispose();
       renderer.dispose();
     };
   }, [height]);
@@ -483,191 +492,17 @@ export default function ThreeTankRig({ frame, height = 340 }: Props) {
     controls.update();
   };
 
-  const delta = Math.abs(frame.true_level - frame.sensor_level);
-  const isDiverged = delta > 5.0 || frame.sensor_spoofed;
+  if (unavailable) {
+    return <p className="panel-body">The 3D view needs WebGL. You can still compare the tank and sensor readings on this page.</p>;
+  }
 
-  return (
-    <div className="three-scene-container" style={{ position: 'relative', width: '100%', height }}>
-      {/* 3D WebGL Canvas Target */}
-      <div ref={containerRef} style={{ width: '100%', height: '100%', borderRadius: 10, overflow: 'hidden' }} />
-
-      {/* Floating HUD Viewport Bar */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 10,
-          left: 12,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          zIndex: 10,
-        }}
-      >
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            background: 'rgba(6, 9, 19, 0.75)',
-            backdropFilter: 'blur(8px)',
-            border: '1px solid rgba(255,255,255,0.1)',
-            padding: '3px 8px',
-            borderRadius: 6,
-            fontSize: 10,
-            fontFamily: "'JetBrains Mono', monospace",
-            fontWeight: 700,
-            color: 'var(--text-secondary)',
-          }}
-        >
-          <Sparkles size={11} style={{ color: 'var(--color-blue)' }} />
-          <span>WEBGL 3D DIGITAL TWIN RIG</span>
-        </div>
-
-        <button
-          className="btn-sm"
-          onClick={() => setAutoRotate(!autoRotate)}
-          style={{
-            background: autoRotate ? 'rgba(56, 189, 248, 0.25)' : 'rgba(6, 9, 19, 0.75)',
-            backdropFilter: 'blur(8px)',
-            border: `1px solid ${autoRotate ? 'var(--color-blue)' : 'rgba(255,255,255,0.1)'}`,
-            color: autoRotate ? 'var(--color-blue)' : 'var(--text-secondary)',
-            height: 24,
-            padding: '0 8px',
-            fontSize: 10,
-          }}
-        >
-          <RotateCw size={11} className={autoRotate ? 'spin' : ''} />
-          <span>{autoRotate ? 'Orbiting' : 'Rotate'}</span>
-        </button>
-
-        <div style={{ display: 'flex', gap: 2 }}>
-          <button
-            className="btn-sm"
-            onClick={() => switchCameraView('perspective')}
-            style={{
-              background: activeView === 'perspective' ? 'rgba(56, 189, 248, 0.25)' : 'rgba(6, 9, 19, 0.75)',
-              border: `1px solid ${activeView === 'perspective' ? 'var(--color-blue)' : 'rgba(255,255,255,0.1)'}`,
-              color: activeView === 'perspective' ? 'var(--color-blue)' : 'var(--text-secondary)',
-              height: 24,
-              padding: '0 6px',
-              fontSize: 10,
-            }}
-            title="Perspective Orbit View"
-          >
-            3D Orbit
-          </button>
-          <button
-            className="btn-sm"
-            onClick={() => switchCameraView('front')}
-            style={{
-              background: activeView === 'front' ? 'rgba(56, 189, 248, 0.25)' : 'rgba(6, 9, 19, 0.75)',
-              border: `1px solid ${activeView === 'front' ? 'var(--color-blue)' : 'rgba(255,255,255,0.1)'}`,
-              color: activeView === 'front' ? 'var(--color-blue)' : 'var(--text-secondary)',
-              height: 24,
-              padding: '0 6px',
-              fontSize: 10,
-            }}
-            title="Front Elevation View"
-          >
-            Front
-          </button>
-          <button
-            className="btn-sm"
-            onClick={() => switchCameraView('top')}
-            style={{
-              background: activeView === 'top' ? 'rgba(56, 189, 248, 0.25)' : 'rgba(6, 9, 19, 0.75)',
-              border: `1px solid ${activeView === 'top' ? 'var(--color-blue)' : 'rgba(255,255,255,0.1)'}`,
-              color: activeView === 'top' ? 'var(--color-blue)' : 'var(--text-secondary)',
-              height: 24,
-              padding: '0 6px',
-              fontSize: 10,
-            }}
-            title="Top Plan View"
-          >
-            Top
-          </button>
-        </div>
-      </div>
-
-      {/* Floating State Indicators at Bottom */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: 10,
-          left: 12,
-          right: 12,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          pointerEvents: 'none',
-        }}
-      >
-        {/* Left Ground Truth Tag */}
-        <div
-          style={{
-            background: 'rgba(6, 9, 19, 0.8)',
-            backdropFilter: 'blur(6px)',
-            border: '1px solid rgba(56, 189, 248, 0.3)',
-            borderRadius: 6,
-            padding: '4px 10px',
-            fontSize: 10,
-            fontFamily: "'JetBrains Mono', monospace",
-          }}
-        >
-          <div style={{ color: 'var(--text-muted)', fontSize: 9 }}>GROUND TRUTH TANK</div>
-          <div style={{ color: 'var(--color-blue)', fontWeight: 800, fontSize: 13 }}>
-            {frame.true_level.toFixed(1)}%
-          </div>
-        </div>
-
-        {/* Center Divergence Badge */}
-        <div
-          style={{
-            background: isDiverged ? 'rgba(239, 68, 68, 0.85)' : 'rgba(15, 23, 42, 0.8)',
-            backdropFilter: 'blur(8px)',
-            border: `1px solid ${isDiverged ? 'rgba(239, 68, 68, 0.6)' : 'rgba(56, 189, 248, 0.3)'}`,
-            borderRadius: 9999,
-            padding: '4px 12px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            fontSize: 10,
-            fontWeight: 700,
-            fontFamily: "'JetBrains Mono', monospace",
-            color: '#fff',
-            boxShadow: isDiverged ? '0 0 16px rgba(239, 68, 68, 0.4)' : 'none',
-          }}
-        >
-          {isDiverged ? <ShieldAlert size={12} /> : <CheckCircle2 size={12} style={{ color: '#4ade80' }} />}
-          <span>{isDiverged ? `DIVERGENCE Δ = ${delta.toFixed(2)}%` : `SYNCHRONIZED Δ = ${delta.toFixed(2)}%`}</span>
-        </div>
-
-        {/* Right Sensor Readout Tag */}
-        <div
-          style={{
-            background: 'rgba(6, 9, 19, 0.8)',
-            backdropFilter: 'blur(6px)',
-            border: `1px solid ${isDiverged ? 'rgba(239, 68, 68, 0.4)' : 'rgba(45, 212, 191, 0.3)'}`,
-            borderRadius: 6,
-            padding: '4px 10px',
-            fontSize: 10,
-            fontFamily: "'JetBrains Mono', monospace",
-            textAlign: 'right',
-          }}
-        >
-          <div style={{ color: 'var(--text-muted)', fontSize: 9 }}>REPORTED SENSOR</div>
-          <div
-            style={{
-              color: isDiverged ? 'var(--color-red)' : 'var(--color-teal)',
-              fontWeight: 800,
-              fontSize: 13,
-            }}
-          >
-            {frame.sensor_level.toFixed(1)}%
-            {frame.sensor_spoofed && <span style={{ fontSize: 9, marginLeft: 4, color: '#f87171' }}>[SPOOFED]</span>}
-          </div>
-        </div>
-      </div>
+  return <div className="rig-view">
+    <div ref={containerRef} style={{ width: '100%', height, overflow: 'hidden' }}
+      role="img" aria-label={'Simulated tank ' + frame.true_level.toFixed(1) + '%, sensor ' + frame.sensor_level.toFixed(1) + '%'} />
+    <div className="rig-toolbar" role="group" aria-label="Camera controls">
+      {(['perspective', 'front', 'top'] as const).map(view =>
+        <button key={view} aria-pressed={activeView === view} onClick={() => switchCameraView(view)}>{view}</button>)}
+      <button aria-pressed={autoRotate} onClick={() => setAutoRotate(!autoRotate)}><RotateCw size={14} /> Rotate</button>
     </div>
-  );
+  </div>;
 }

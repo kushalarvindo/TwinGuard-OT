@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { EvaluationResult } from '../types';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend, CartesianGrid } from 'recharts';
@@ -144,7 +144,7 @@ export default function EvaluationPage() {
                   <Tooltip
                     contentStyle={{ background: 'var(--bg-overlay)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 11 }}
                     cursor={{ fill: 'var(--bg-hover)' }}
-                    formatter={(val: number) => [val.toFixed(1) + '%']}
+                    formatter={value => typeof value === 'number' ? value.toFixed(1) + '%' : '—'}
                   />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                   <Bar dataKey="Accuracy" fill="var(--chart-blue)" radius={[2, 2, 0, 0]} />

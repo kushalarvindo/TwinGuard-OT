@@ -1,6 +1,6 @@
 // API client — all calls proxy to the FastAPI backend via Vite dev server proxy
 
-import type { AnomalyEvent } from './types';
+import type { AnomalyEvent, AttackInfo, AttackJob, Dataset, EvaluationResult, ExperimentJob, SystemStatus } from './types';
 
 const BASE = '/api';
 
@@ -20,7 +20,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 // --- System ---
 export const api = {
   system: {
-    status: () => request<Record<string, string>>('/system/status'),
+    status: () => request<SystemStatus>('/system/status'),
   },
 
   twin: {
@@ -40,14 +40,14 @@ export const api = {
   },
 
   attacks: {
-    catalogue: () => request<Record<string, unknown>[]>('/attacks'),
+    catalogue: () => request<AttackInfo[]>('/attacks'),
     start: (attack_type: string, params: Record<string, unknown>) =>
       request<{ job_id: string; status: string }>('/attacks/start', {
         method: 'POST',
         body: JSON.stringify({ attack_type, params }),
       }),
-    jobs: () => request<Record<string, unknown>[]>('/attacks/jobs'),
-    job: (job_id: string) => request<Record<string, unknown>>(`/attacks/${job_id}`),
+    jobs: () => request<AttackJob[]>('/attacks/jobs'),
+    job: (job_id: string) => request<AttackJob>(`/attacks/${job_id}`),
     stop: (job_id: string) =>
       request<{ job_id: string; status: string }>(`/attacks/${job_id}/stop`, { method: 'POST' }),
   },
@@ -61,21 +61,21 @@ export const api = {
   },
 
   experiments: {
-    types: () => request<Record<string, unknown>[]>('/experiments/types'),
+    types: () => request<{ id: string; name: string; description: string }[]>('/experiments/types'),
     list: () => request<Record<string, unknown>[]>('/experiments'),
     start: (experiment_type: string, params: Record<string, unknown>) =>
       request<{ job_id: string; status: string }>('/experiments/start', {
         method: 'POST',
         body: JSON.stringify({ experiment_type, params }),
       }),
-    jobs: () => request<Record<string, unknown>[]>('/experiments/jobs'),
-    job: (job_id: string) => request<Record<string, unknown>>(`/experiments/jobs/${job_id}`),
+    jobs: () => request<ExperimentJob[]>('/experiments/jobs'),
+    job: (job_id: string) => request<ExperimentJob>(`/experiments/jobs/${job_id}`),
   },
 
   analytics: {
     anomaly: (experiment_id?: string) =>
       request<Record<string, unknown>>(`/analytics/anomaly${experiment_id ? `?experiment_id=${experiment_id}` : ''}`),
-    evaluation: () => request<Record<string, unknown>[]>('/analytics/evaluation'),
+    evaluation: () => request<EvaluationResult[]>('/analytics/evaluation'),
     recompute: () =>
       request<{ status: string; results?: unknown; detail?: string }>('/analytics/recompute', {
         method: 'POST',
@@ -83,7 +83,7 @@ export const api = {
   },
 
   datasets: {
-    list: () => request<Record<string, unknown>[]>('/datasets'),
+    list: () => request<Dataset[]>('/datasets'),
     get: (id: string) => request<Record<string, unknown>>(`/datasets/${id}`),
     downloadUrl: (id: string) => `${BASE}/datasets/${id}/download`,
   },

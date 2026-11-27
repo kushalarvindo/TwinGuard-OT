@@ -6,26 +6,26 @@
    ========================================================================== */
 :root {
   /* MD3 Dark Tonal Surfaces */
-  --md-sys-color-surface:                  #0a0e17;
-  --md-sys-color-surface-dim:              #070a10;
-  --md-sys-color-surface-container-lowest: #0c101b;
-  --md-sys-color-surface-container-low:    #101624;
-  --md-sys-color-surface-container:        #141c2d;
-  --md-sys-color-surface-container-high:   #1a243a;
-  --md-sys-color-surface-container-highest:#212d46;
+  --md-sys-color-surface:                  #101917;
+  --md-sys-color-surface-dim:              #0e1614;
+  --md-sys-color-surface-container-lowest: #131f1c;
+  --md-sys-color-surface-container-low:    #1c2926;
+  --md-sys-color-surface-container:        #202e2b;
+  --md-sys-color-surface-container-high:   #293b36;
+  --md-sys-color-surface-container-highest:#344641;
 
   /* MD3 Outline & Borders */
   --md-sys-color-outline:         rgba(255, 255, 255, 0.08);
   --md-sys-color-outline-variant: rgba(255, 255, 255, 0.04);
-  --md-sys-color-outline-focus:   rgba(56, 189, 248, 0.45);
+  --md-sys-color-outline-focus:   #82bbaa;
 
   /* MD3 Primary & Semantic Palette */
-  --md-sys-color-primary:               #38bdf8;
-  --md-sys-color-on-primary:            #042338;
-  --md-sys-color-primary-container:     rgba(56, 189, 248, 0.12);
-  --md-sys-color-on-primary-container:  #7dd3fc;
+  --md-sys-color-primary:               #98dbcb;
+  --md-sys-color-on-primary:            #103a31;
+  --md-sys-color-primary-container:     #2c5047;
+  --md-sys-color-on-primary-container:  #b9f3e4;
 
-  --md-sys-color-secondary:             #818cf8;
+  --md-sys-color-secondary:             #c3b6ef;
   --md-sys-color-secondary-container:   rgba(129, 140, 248, 0.12);
 
   --md-sys-color-success:               #34d399;
@@ -38,8 +38,8 @@
   --md-sys-color-error-container:       rgba(248, 113, 113, 0.14);
 
   --md-sys-color-on-surface:            #f8fafc;
-  --md-sys-color-on-surface-variant:    #94a3b8;
-  --md-sys-color-on-surface-muted:      #64748b;
+  --md-sys-color-on-surface-variant:    #c4d3ce;
+  --md-sys-color-on-surface-muted:      #a4b7b0;
 
   /* MD3 Shape Scale */
   --md-sys-shape-corner-xs:   4px;
@@ -1467,3 +1467,103 @@ input:checked + .slider:before {
 .three-scene-container canvas:active {
   cursor: grabbing;
 }
+
+/* Water tank workspace */
+:root {
+  color-scheme: dark;
+  --tank-fill: #69c5b2;
+  --sensor-fill: #b7a9e2;
+  --tank-surface: #203a36;
+  --text: var(--text-primary);
+  --bg-surface-2: var(--bg-raised);
+  --bg-surface-3: var(--bg-overlay);
+}
+.app-shell { grid-template-columns: var(--sidebar-w) minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); height: 100dvh; }
+.header { min-height: 60px; padding: 8px clamp(16px,3vw,42px); flex-wrap: wrap; gap: 8px; background: var(--bg-base); }
+.stream-status, .lab-brand, .brand-mark, .text-action, .view-switch button, .guide-heading { display: flex; align-items: center; gap: 8px; }
+.stream-status { color: var(--text-secondary); font-size: 13px; flex-wrap: wrap; }
+.stream-status svg { color: var(--color-blue); }
+.stream-status strong { color: var(--text-primary); font-weight: 550; }
+.header-action-btn { height: auto; min-height: 40px; padding: 6px 14px; font-size: 13px; border-radius: 99px; }
+.sidebar { box-shadow: none; }
+.lab-brand { padding: 23px 18px 12px; font-size: 19px; letter-spacing: -.04em; font-weight: 650; }
+.brand-mark { justify-content: center; width: 34px; height: 34px; border-radius: 12px; color: var(--md-sys-color-on-primary); background: var(--color-blue); }
+.sidebar-section-label { color: var(--text-muted); font-size: 12px; letter-spacing: .015em; text-transform: none; }
+.nav-item { border-radius: 28px; min-height: 41px; font-size: 13px; }
+.nav-item.active { border: 1px solid transparent; background: var(--color-blue-bg); color: var(--md-sys-color-on-primary-container); }
+.compact-nav { display: none; }
+.main-content { padding: clamp(16px,3vw,42px); padding-top: 26px; min-width: 0; }
+.main-content > div { max-width: 1400px; margin-inline: auto; }
+.page-header { margin-bottom: 22px; flex-wrap: wrap; gap: 12px; }
+.page-title { font-size: clamp(26px,3vw,40px); line-height: 1.16; font-weight: 570; letter-spacing: -.045em; }
+.page-sub { font-size: 14px; max-width: 76ch; line-height: 1.6; margin-top: 6px; color: var(--text-secondary); }
+.panel, .metric-card, .metric-card:hover { box-shadow: none; transform: none; min-width: 0; }
+.panel:hover, .metric-card:hover { border-color: var(--border); }
+.metric-card:hover { background: var(--md-sys-color-surface-container-low); }
+.panel-header { gap: 10px; flex-wrap: wrap; }
+.panel-title, .metric-label { text-transform: none; letter-spacing: normal; }
+.panel-title { font-size: 15px; color: var(--text-primary); }
+.metric-label { font-size: 13px; font-weight: 560; color: var(--text-secondary); }
+.metric-sub, .alert-meta { font-size: 13px; line-height: 1.55; color: var(--text-secondary); }
+.tank-stage { background: var(--tank-surface); border-radius: 22px 22px 0 0; display: grid; grid-template-columns: minmax(0,.95fr) minmax(0,1.3fr); align-items: center; gap: 20px; padding: clamp(18px,3vw,36px); }
+.tank-description > svg { color: var(--color-blue); }
+.tank-description h2 { font-size: clamp(23px,2.5vw,34px); font-weight: 550; letter-spacing: -.04em; margin: 6px 0; }
+.tank-description p, .lab-guide p { font-size: 14px; line-height: 1.65; color: var(--text-secondary); max-width: 44ch; }
+.view-switch { display: inline-flex; margin-top: 18px; border: 1px solid var(--text-muted); border-radius: 99px; overflow: hidden; }
+.view-switch button { background: transparent; border: none; color: var(--text-primary); min-height: 42px; padding: 6px 14px; cursor: pointer; }
+.view-switch button[aria-pressed=true] { background: var(--color-blue); color: var(--md-sys-color-on-primary); }
+.view-switch button:focus-visible { outline-offset: -4px; outline-color: currentColor; }
+.gauge-pair { display: flex; gap: clamp(20px,5vw,72px); justify-content: center; padding: 8px 0; }
+.level-gauge { text-align: center; }
+.vessel { margin: 0 auto 8px; position: relative; overflow: hidden; width: clamp(62px,7vw,100px); height: 132px; border: 2px solid var(--color-blue); border-radius: 9px 9px 20px 20px; background: repeating-linear-gradient(to top,transparent 0 24%,var(--border) 24% 25%); }
+.water { position: absolute; inset: auto 0 0; background: var(--tank-fill); border-top: 3px solid var(--md-sys-color-on-primary-container); }
+.sensor .vessel { border-color: var(--sensor-fill); }
+.sensor .water { background: var(--sensor-fill); }
+.target-line { position: absolute; width: 100%; border-top: 2px dashed var(--text-primary); filter: drop-shadow(0 1px 1px black); }
+.level-gauge figcaption { color: var(--text-secondary); font-size: 13px; }
+.level-gauge strong, .reading-number { display: block; font-size: 26px; line-height: 1.35; color: var(--text-primary); font-variant-numeric: tabular-nums; font-weight: 570; }
+.actuator-strip { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: 16px 22px; gap: 14px; background: var(--bg-raised); border-radius: 0 0 20px 20px; }
+.actuator-strip dt, .chart-key { font-size: 13px; color: var(--text-secondary); }
+.actuator-strip dd { font-size: 16px; font-weight: 550; }
+.reading-cards, .readout-details { margin: 18px 0; }
+.chart-key { margin-bottom: 12px; }
+.chart-empty { padding: 28px 0; color: var(--text-muted); }
+.readout-details summary { cursor: pointer; padding: 12px 0; font-size: 14px; }
+.readout-details summary svg { vertical-align: middle; margin: 0 5px; }
+.lab-guide { width: min(480px,calc(100% - 28px)); max-height: 90dvh; overflow: auto; margin: auto; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border); border-radius: 24px; padding: 24px; }
+.lab-guide::backdrop { background: rgb(0 0 0 / .65); }
+.guide-heading { justify-content: space-between; }
+.lab-guide section { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 16px; }
+.lab-guide h3 { font-size: 16px; margin-bottom: 4px; }
+.text-action { color: var(--color-blue); background: transparent; border: none; cursor: pointer; min-height: 42px; font-weight: 600; }
+.feed-notice { padding: 12px 16px; color: var(--color-amber); }
+.skip-link { position: absolute; z-index: 100; left: 8px; top: -100px; background: var(--bg-overlay); color: var(--color-blue); padding: 12px; }
+.skip-link:focus { top: 8px; }
+:where(button, a, input, select, summary):focus-visible { outline: 3px solid var(--color-blue); outline-offset: 2px; }
+.main-content:focus { outline: none; }
+@media (max-width: 800px) {
+  .app-shell { grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto minmax(0,1fr); grid-template-areas: "sidebar" "header" "main"; }
+  .sidebar { flex-direction: row; align-items: center; justify-content: space-between; border: none; padding: 8px 16px; gap: 8px; }
+  .sidebar-nav { display: none; }
+  .lab-brand { padding: 0; font-size: 16px; }
+  .compact-nav { display: block; max-width: 48%; min-height: 42px; background: var(--bg-raised); color: var(--text-primary); border: 1px solid var(--border); border-radius: 12px; padding: 6px 8px; }
+  .header { min-height: auto; }
+  .grid-2, .grid-1-2, .grid-2-1 { grid-template-columns: minmax(0,1fr); }
+  .panel-body { overflow-x: auto; }
+}
+@media (max-width: 580px) {
+  .header-action-btn { min-height: 40px; }
+  .tank-stage, .grid-3, .settings-grid-2 { grid-template-columns: minmax(0,1fr); }
+  .actuator-strip, .grid-4 { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .page-header > div { flex-wrap: wrap; }
+  .tank-description p { max-width: none; }
+  .main-content { padding-top: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+.rig-view { min-width: 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.rig-toolbar { display: flex; flex-wrap: wrap; background: var(--bg-surface); padding: 4px; gap: 2px; }
+.rig-toolbar button { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 4px 10px; border: none; border-radius: 20px; color: var(--text-secondary); background: transparent; text-transform: capitalize; cursor: pointer; }
+.rig-toolbar button[aria-pressed=true] { background: var(--color-blue-bg); color: var(--md-sys-color-on-primary-container); }

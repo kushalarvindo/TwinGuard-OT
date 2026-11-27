@@ -90,8 +90,9 @@ async def ws_telemetry(websocket: WebSocket):
     await broadcaster.connect(websocket)
     try:
         while True:
-            # Keep connection alive; actual data is pushed by the broadcast loop
-            await asyncio.sleep(30)
+            message = await websocket.receive()
+            if message["type"] == "websocket.disconnect":
+                break
     except WebSocketDisconnect:
         pass
     finally:
