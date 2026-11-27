@@ -54,6 +54,7 @@ export interface TelemetryFrame {
   is_anomaly: boolean;
   active_attack: string | null;
   plc_mode: string;
+  experiment_id?: string;
 }
 
 export interface ModbusStatus {
@@ -97,15 +98,27 @@ export interface DetectionStatus {
   ml_trained: boolean;
 }
 
-export interface Alert {
+/** One deduplicated anomaly episode (a single SOC event, updated in place while active). */
+export interface AnomalyEvent {
   id: string;
-  timestamp: number;
-  is_anomaly: boolean;
+  experiment_id: string;
+  source: string;            // rule_engine | ml_detector | network_detector
+  rule_id: string;
+  rule_name: string;
+  subject: string;
+  status: 'ACTIVE' | 'RESOLVED';
+  severity: 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
   category: string;
-  severity: string;
-  anomaly_score: number;
   explanation: string;
-  active_rules: string[];
+  anomaly_score: number;
+  residual: number;
+  sensor_level: number;
+  first_seen: number;
+  last_seen: number;
+  resolved_at: number | null;
+  duration_sec: number;
+  occurrence_count: number;
+  details: Record<string, unknown>;
 }
 
 export interface AttackInfo {

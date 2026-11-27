@@ -89,3 +89,7 @@ $$r(t) = \big| h_{\text{sensor}}(t) - h_{\text{expected}}(t) \big|$$
 | **YES** | **NO** | `CYBER_ONLY` | MEDIUM | Alert operator to network flood / probe. Process is stable. |
 | **NO** | **YES** | `PROCESS_ONLY` | HIGH | Alert operator to physical fault, leak, or mechanical wear. |
 | **YES** | **YES** | `CYBER_PHYSICAL_ATTACK` | CRITICAL | Active cyberattack causing physical divergence. Immediate interlock. |
+
+## Anomaly episodes
+
+The live dashboard groups sustained detector signals into incidents. A signal must persist for the configured number of scans before an incident opens. The same incident updates while the signal remains active and resolves after the configured number of clean scans. The Detection page shows live episodes. The detection events API also exposes saved SQLite history. The episode settings live under `detection.episodes` in `config/config.yaml`.

@@ -1,5 +1,7 @@
 // API client — all calls proxy to the FastAPI backend via Vite dev server proxy
 
+import type { AnomalyEvent } from './types';
+
 const BASE = '/api';
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -52,7 +54,10 @@ export const api = {
 
   detection: {
     status: () => request<Record<string, unknown>>('/detection/status'),
-    alerts: (limit = 50) => request<Record<string, unknown>[]>(`/detection/alerts?limit=${limit}`),
+    alerts: (limit = 50, status?: 'ACTIVE' | 'RESOLVED') =>
+      request<AnomalyEvent[]>(`/detection/alerts?limit=${limit}${status ? `&status=${status}` : ''}`),
+    events: (limit = 200, status?: 'ACTIVE' | 'RESOLVED') =>
+      request<Record<string, unknown>[]>(`/detection/events?limit=${limit}${status ? `&status=${status}` : ''}`),
   },
 
   experiments: {

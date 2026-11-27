@@ -1,5 +1,6 @@
-import React from 'react';
 import { useTelemetry } from '../hooks/useTelemetry';
+import { useAlerts } from '../hooks/useAlerts';
+import type { AnomalyEvent } from '../types';
 import { ShieldAlert, ShieldOff } from 'lucide-react';
 
 interface Props { telemetry: ReturnType<typeof useTelemetry>; }
@@ -10,14 +11,24 @@ function fmtTs(ts: number) {
   return new Date(ts * 1000).toLocaleString();
 }
 
-export default function DetectionPage({ telemetry }: Props) {
-  const { latest, history } = telemetry;
+function fmtDuration(sec: number) {
+  if (sec < 1) return '<1s';
+  if (sec < 60) return `${Math.round(sec)}s`;
+  return `${Math.floor(sec / 60)}m ${Math.round(sec % 60)}s`;
+}
 
-  // Derive alert stream from history
-  const alerts = history
-    .filter(f => f.is_anomaly)
-    .slice(-50)
-    .reverse();
+function barClass(sev: AnomalyEvent['severity']) {
+  return ['CRITICAL', 'HIGH', 'MEDIUM', 'INFO'].includes(sev) ? sev : 'INFO';
+}
+
+export default function DetectionPage({ telemetry }: Props) {
+  const { latest } = telemetry;
+
+  // Alert feed = the backend's deduplicated anomaly episodes (one card per anomaly, updated in
+  // place). It must NOT be derived from telemetry frames: every 5 Hz frame flagged is_anomaly
+  // would otherwise become its own "alert".
+  const { events: alerts } = useAlerts();
+  const activeCount = alerts.filter(a => a.status === 'ACTIVE').length;
 
   const det = latest ? {
     is_anomaly: latest.is_anomaly,
@@ -55,11 +66,11 @@ export default function DetectionPage({ telemetry }: Props) {
           <div className="metric-sub">ML Isolation Forest</div>
         </div>
         <div className="metric-card">
-          <div className="metric-label">Alert Count (Session)</div>
-          <div className="metric-value" style={{ color: alerts.length > 0 ? 'var(--color-amber)' : 'var(--text-primary)' }}>
+          <div className="metric-label">Anomaly Events</div>
+          <div className="metric-value" style={{ color: activeCount > 0 ? 'var(--color-red)' : alerts.length > 0 ? 'var(--color-amber)' : 'var(--text-primary)' }}>
             {alerts.length}
           </div>
-          <div className="metric-sub">Anomaly frames detected</div>
+          <div className="metric-sub">{activeCount} active · {alerts.length - activeCount} resolved</div>
         </div>
       </div>
 
@@ -75,7 +86,7 @@ export default function DetectionPage({ telemetry }: Props) {
       <div className="panel">
         <div className="panel-header">
           <span className="panel-title">Alert Feed</span>
-          <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{alerts.length} alerts</span>
+          <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{alerts.length} events</span>
         </div>
         <div style={{ maxHeight: 500, overflowY: 'auto' }}>
           {alerts.length === 0 ? (
@@ -84,24 +95,26 @@ export default function DetectionPage({ telemetry }: Props) {
               No anomalies detected in this session
             </div>
           ) : (
-            alerts.map((f, i) => (
-              <div key={i} className="alert-item">
-                <div className="alert-bar CRITICAL" />
+            alerts.map(e => (
+              <div key={e.id} className="alert-item" style={{ opacity: e.status === 'RESOLVED' ? 0.6 : 1 }}>
+                <div className={`alert-bar ${barClass(e.severity)}`} />
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <div className="alert-title">
-                      {f.sensor_spoofed ? 'Sensor Spoofing — Physical Residual Violation'
-                        : f.is_anomaly ? 'Anomaly Detected'
-                        : 'Alert'}
+                      <span className="mono" style={{ color: 'var(--text-muted)', marginRight: 8 }}>{e.rule_id}</span>
+                      {e.rule_name.replace(/_/g, ' ')}
                     </div>
-                    <span className={`badge red`} style={{ flexShrink: 0 }}>ANOMALY</span>
+                    <span className={`badge ${e.status === 'ACTIVE' ? 'red' : 'gray'}`} style={{ flexShrink: 0 }}>
+                      {e.status}
+                    </span>
                   </div>
+                  <div className="alert-meta">{e.explanation}</div>
                   <div className="alert-meta">
-                    Score: {f.anomaly_score.toFixed(4)} · Residual: {f.residual.toFixed(1)}% · Level: {f.sensor_level.toFixed(1)}%
-                    {f.active_attack && ` · Attack: ${f.active_attack}`}
+                    Score: {e.anomaly_score.toFixed(4)} · Residual: {e.residual.toFixed(1)}% · Level: {e.sensor_level.toFixed(1)}%
+                    {' · '}{e.severity} · {e.source.replace(/_/g, ' ')}
                   </div>
                   <div className="alert-meta" style={{ marginTop: 2, fontFamily: 'var(--font-mono)', fontSize: 10 }}>
-                    {fmtTs(f.timestamp)}
+                    First seen {fmtTs(e.first_seen)} · Last seen {fmtTs(e.last_seen)} · {fmtDuration(e.duration_sec)} · ×{e.occurrence_count}
                   </div>
                 </div>
               </div>

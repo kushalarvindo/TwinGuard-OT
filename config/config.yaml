@@ -39,6 +39,15 @@ detection:
   max_level_rate_threshold: 5.0  # Maximum physically possible level change (% per sec)
   request_rate_flood_threshold: 30.0 # Modbus requests per second threshold
   unauthorized_source_alert: true
+  # Anomaly episode tracking: collapses the per-scan detector verdicts into one SOC event
+  # per anomaly. Counts are PLC scans (~100 ms each).
+  episodes:
+    persistence_scans: 5         # consecutive active scans before an event is created (debounce)
+    clear_scans: 30              # consecutive clean scans before an active event is resolved
+    persist_interval_sec: 1.0    # max SQLite update rate per active event (in-memory view is per-scan)
+    signals:                     # per-signal overrides
+      R003: {persistence_scans: 10}         # ~14% of normal scans trip it on sensor noise
+      ML_ISOLATION: {persistence_scans: 10}
   isolation_forest:
     n_estimators: 100
     contamination: 0.03

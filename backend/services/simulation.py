@@ -30,6 +30,9 @@ from twinguard.detection.rules import RuleBasedDetector
 from twinguard.detection.process_residual import DigitalTwinShadowModel
 from twinguard.detection.isolation_forest import IsolationForestDetector
 from twinguard.detection.correlation import CyberPhysicalCorrelator
+from twinguard.detection.episodes import (
+    AnomalyEpisodeManager, AsyncEpisodeSink, EpisodeConfig, scan_observations,
+)
 
 logger = setup_logger("twinguard.api")
 
@@ -61,7 +64,7 @@ class SimulationService:
 
         # Live state buffers
         self.live_telemetry: deque = deque(maxlen=600)   # 60 s @ 10 Hz
-        self.live_alerts: deque = deque(maxlen=200)
+        self.episodes: Optional[AnomalyEpisodeManager] = None
         self.last_detection: Optional[Dict[str, Any]] = None
         self._prev_sample: Optional[Dict[str, Any]] = None
 
@@ -165,6 +168,15 @@ class SimulationService:
         self.correlator = CyberPhysicalCorrelator()
 
         # Start subsystems
+        # Anomaly episode tracking (dedup + debounce). SQLite writes happen on a worker
+        # thread so the simulation loop never blocks on disk.
+        self.db.close_orphaned_anomaly_events(time.time())
+        self.episodes = AnomalyEpisodeManager(
+            config=EpisodeConfig.from_dict(det_cfg.get("episodes")),
+            sink=AsyncEpisodeSink(self.db.save_anomaly_event),
+            experiment_id=self.current_exp_id,
+        )
+
         self.modbus_server.start()
         self.plc.start()
         self.collector.start()
@@ -188,6 +200,8 @@ class SimulationService:
         self._stop_event.set()
         if self._sim_thread and self._sim_thread.is_alive():
             self._sim_thread.join(timeout=2.0)
+        if self.episodes:
+            self.episodes.close()
         if self.collector:
             self.collector.stop()
         if self.plc:
@@ -263,12 +277,13 @@ class SimulationService:
                     }
                     self.last_detection = detection_result
 
-                    if corr.is_anomaly:
-                        alert = {
-                            **detection_result,
-                            "id": str(uuid.uuid4())[:8],
-                        }
-                        self.live_alerts.appendleft(alert)
+                    # Episode tracking runs every scan (not only on anomalies) so that
+                    # a cleared condition can resolve its episode. One event per episode.
+                    if self.episodes:
+                        self.episodes.observe_scan(
+                            state["timestamp"],
+                            scan_observations(rule_results, ml_anomaly, ml_score, corr, features),
+                        )
 
                 # Build telemetry record
                 active_attack = self._get_active_attack_name()
@@ -650,8 +665,18 @@ class SimulationService:
         data = list(self.live_telemetry)
         return data[-limit:]
 
-    def get_recent_alerts(self, limit: int = 50) -> List[Dict[str, Any]]:
-        return list(self.live_alerts)[:limit]
+    def get_recent_alerts(self, limit: int = 50, status: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Deduplicated anomaly episodes (ACTIVE first, newest first). One entry per episode."""
+        if not self.episodes:
+            return []
+        return self.episodes.get_events(limit=limit, status=status)
+
+    def get_anomaly_events_from_db(self, limit: int = 200, status: Optional[str] = None,
+                                   experiment_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Persisted episodes from SQLite (survives restarts)."""
+        if not self.db:
+            return []
+        return self.db.get_anomaly_events(experiment_id=experiment_id, status=status, limit=limit)
 
     def get_detection_status(self) -> Dict[str, Any]:
         det = self.last_detection or {}

@@ -82,12 +82,17 @@ class DatabaseManager:
                 experiment_id TEXT NOT NULL,
                 timestamp REAL NOT NULL,
                 client_ip TEXT NOT NULL,
+                source_port INTEGER NOT NULL DEFAULT 0,
+                unit_id INTEGER NOT NULL DEFAULT 1,
                 function_code INTEGER NOT NULL,
                 function_name TEXT NOT NULL,
                 register_address INTEGER NOT NULL,
                 register_name TEXT NOT NULL,
+                prev_value INTEGER NOT NULL DEFAULT 0,
                 value INTEGER NOT NULL,
                 is_write INTEGER NOT NULL,
+                is_authorized INTEGER NOT NULL DEFAULT 1,
+                operation_type TEXT NOT NULL DEFAULT 'READ',
                 request_rate REAL NOT NULL,
                 FOREIGN KEY (experiment_id) REFERENCES experiments(id)
             );
@@ -135,13 +140,66 @@ class DatabaseManager:
             );
         """)
 
+        # 4b. Deduplicated anomaly episodes (one row per SOC event, updated in place).
+        # `detections` stays a raw per-sample detector log; this is the alert table.
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS anomaly_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_id TEXT NOT NULL UNIQUE,
+                experiment_id TEXT NOT NULL,
+                source TEXT NOT NULL,
+                rule_id TEXT NOT NULL,
+                rule_name TEXT NOT NULL,
+                subject TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL,
+                severity TEXT NOT NULL,
+                category TEXT NOT NULL,
+                explanation TEXT NOT NULL,
+                anomaly_score REAL NOT NULL,
+                residual REAL NOT NULL,
+                sensor_level REAL NOT NULL,
+                first_seen REAL NOT NULL,
+                last_seen REAL NOT NULL,
+                resolved_at REAL,
+                occurrence_count INTEGER NOT NULL,
+                details TEXT NOT NULL DEFAULT '{}',
+                FOREIGN KEY (experiment_id) REFERENCES experiments(id)
+            );
+        """)
+
         # Indexes for fast querying
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_exp ON process_telemetry(experiment_id);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_ts ON process_telemetry(timestamp);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_modbus_exp ON modbus_events(experiment_id);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_detections_exp ON detections(experiment_id);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_eval_exp ON evaluation_results(experiment_id);")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_anomaly_events_exp ON anomaly_events(experiment_id);")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_anomaly_events_status ON anomaly_events(status);")
+        # Invariant enforced by the database itself: at most ONE active event per signal key.
+        cursor.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ux_anomaly_events_one_active "
+            "ON anomaly_events(experiment_id, source, rule_id, subject) WHERE status = 'ACTIVE';"
+        )
 
+        conn.commit()
+
+        # --- Forward-compatible schema migration ---
+        # Add new columns to modbus_events if they were introduced after the database was
+        # first created (safe no-op when columns already exist).
+        _new_modbus_columns = [
+            ("source_port",   "INTEGER NOT NULL DEFAULT 0"),
+            ("unit_id",       "INTEGER NOT NULL DEFAULT 1"),
+            ("prev_value",    "INTEGER NOT NULL DEFAULT 0"),
+            ("is_authorized", "INTEGER NOT NULL DEFAULT 1"),
+            ("operation_type","TEXT NOT NULL DEFAULT 'READ'"),
+        ]
+        existing_cols = {row[1] for row in conn.execute("PRAGMA table_info(modbus_events);").fetchall()}
+        for col_name, col_def in _new_modbus_columns:
+            if col_name not in existing_cols:
+                try:
+                    conn.execute(f"ALTER TABLE modbus_events ADD COLUMN {col_name} {col_def};")
+                except Exception:
+                    pass
         conn.commit()
 
     # --- Experiment Lifecycle ---
@@ -254,21 +312,26 @@ class DatabaseManager:
         conn.execute(
             """
             INSERT INTO modbus_events (
-                experiment_id, timestamp, client_ip, function_code,
+                experiment_id, timestamp, client_ip, source_port, unit_id, function_code,
                 function_name, register_address, register_name,
-                value, is_write, request_rate
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                prev_value, value, is_write, is_authorized, operation_type, request_rate
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 data["experiment_id"],
                 data["timestamp"],
                 data.get("client_ip", "127.0.0.1"),
+                int(data.get("source_port", 0)),
+                int(data.get("unit_id", 1)),
                 data.get("function_code", 3),
                 data.get("function_name", "ReadHoldingRegisters"),
                 data.get("register_address", 40001),
                 data.get("register_name", "TANK_LEVEL_SENSOR"),
+                int(data.get("prev_value", 0)),
                 int(data.get("value", 0)),
                 int(data.get("is_write", 0)),
+                int(data.get("is_authorized", 1)),
+                data.get("operation_type", "READ"),
                 float(data.get("request_rate", 0.0)),
             ),
         )
@@ -303,6 +366,110 @@ class DatabaseManager:
             ),
         )
         conn.commit()
+
+    # --- Anomaly Episodes (deduplicated SOC events) ---
+
+    def save_anomaly_event(self, event: Dict[str, Any]) -> None:
+        """
+        Inserts a new episode, or updates the existing row with the same ``event_id``
+        (latest score/residual/severity/last_seen, status, resolved_at). Idempotent.
+        """
+        import json
+        conn = self.get_connection()
+        conn.execute(
+            """
+            INSERT INTO anomaly_events (
+                event_id, experiment_id, source, rule_id, rule_name, subject,
+                status, severity, category, explanation, anomaly_score, residual,
+                sensor_level, first_seen, last_seen, resolved_at, occurrence_count, details
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(event_id) DO UPDATE SET
+                rule_name = excluded.rule_name,
+                status = excluded.status,
+                severity = excluded.severity,
+                category = excluded.category,
+                explanation = excluded.explanation,
+                anomaly_score = excluded.anomaly_score,
+                residual = excluded.residual,
+                sensor_level = excluded.sensor_level,
+                last_seen = excluded.last_seen,
+                resolved_at = excluded.resolved_at,
+                occurrence_count = excluded.occurrence_count,
+                details = excluded.details
+            """,
+            (
+                event["id"],
+                event["experiment_id"],
+                event["source"],
+                event["rule_id"],
+                event.get("rule_name", event["rule_id"]),
+                event.get("subject", ""),
+                event.get("status", "ACTIVE"),
+                event.get("severity", "INFO"),
+                event.get("category", "UNKNOWN"),
+                event.get("explanation", ""),
+                float(event.get("anomaly_score", 0.0)),
+                float(event.get("residual", 0.0)),
+                float(event.get("sensor_level", 0.0)),
+                float(event["first_seen"]),
+                float(event["last_seen"]),
+                float(event["resolved_at"]) if event.get("resolved_at") is not None else None,
+                int(event.get("occurrence_count", 1)),
+                json.dumps(event.get("details", {}), default=str),
+            ),
+        )
+        conn.commit()
+
+    def get_anomaly_events(
+        self,
+        experiment_id: Optional[str] = None,
+        status: Optional[str] = None,
+        limit: int = 200,
+    ) -> List[Dict[str, Any]]:
+        """Returns persisted episodes, newest first (ACTIVE before RESOLVED)."""
+        import json
+        clauses, params = [], []
+        if experiment_id:
+            clauses.append("experiment_id = ?")
+            params.append(experiment_id)
+        if status:
+            clauses.append("status = ?")
+            params.append(status)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self.get_connection().execute(
+            f"SELECT * FROM anomaly_events {where} "
+            "ORDER BY (status = 'ACTIVE') DESC, first_seen DESC LIMIT ?",
+            (*params, int(limit)),
+        ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d["details"] = json.loads(d.get("details") or "{}")
+            except ValueError:
+                d["details"] = {}
+            out.append(d)
+        return out
+
+    def close_orphaned_anomaly_events(self, resolved_at: Optional[float] = None) -> int:
+        """
+        Marks ACTIVE episodes left behind by a previous process (crash / hard stop) as RESOLVED,
+        so stale rows never look like live incidents. Returns the number of rows closed.
+        """
+        conn = self.get_connection()
+        cur = conn.execute(
+            """
+            UPDATE anomaly_events
+            SET status = 'RESOLVED',
+                resolved_at = COALESCE(resolved_at, ?),
+                details = json_set(CASE WHEN json_valid(details) THEN details ELSE '{}' END,
+                                   '$.resolution', 'orphaned')
+            WHERE status = 'ACTIVE'
+            """,
+            (resolved_at if resolved_at is not None else time.time(),),
+        )
+        conn.commit()
+        return cur.rowcount
 
     # --- Evaluation Results ---
 
@@ -389,6 +556,6 @@ class DatabaseManager:
         """Truncates all tables while preserving schema."""
         conn = self.get_connection()
         cursor = conn.cursor()
-        for table in ["evaluation_results", "detections", "modbus_events", "process_telemetry", "experiments"]:
+        for table in ["evaluation_results", "anomaly_events", "detections", "modbus_events", "process_telemetry", "experiments"]:
             cursor.execute(f"DELETE FROM {table};")
         conn.commit()
