@@ -20,6 +20,7 @@ sys.path.insert(0, str(_root / "src"))
 sys.path.insert(0, str(_root))
 
 from backend.services.simulation import get_simulation_service
+from backend.services.hardware import HardwareMonitor
 from backend.websocket.broadcaster import broadcaster
 from backend.api.routes import system, twin, telemetry, modbus, attacks, detection, experiments, analytics, datasets
 
@@ -32,9 +33,16 @@ async def lifespan(app: FastAPI):
 
     # Launch real-time telemetry broadcast task (10 Hz → 100 ms per tick)
     task = asyncio.create_task(_telemetry_broadcast_loop(svc))
-    yield
-    task.cancel()
-    svc.stop()
+    storage = svc.config["storage"]
+    monitor = HardwareMonitor(_root / storage["results_dir"], svc.config["detection"]["residual_threshold"])
+    app.state.hardware = monitor
+    try:
+        monitor.start()
+        yield
+    finally:
+        task.cancel()
+        monitor.close()
+        svc.stop()
 
 
 async def _telemetry_broadcast_loop(svc) -> None:
@@ -107,3 +115,8 @@ async def root():
         "docs": "/docs",
         "websocket": "ws://localhost:8000/ws/telemetry",
     }
+
+
+@app.get("/api/hardware")
+def hardware_status():
+    return app.state.hardware.snapshot()

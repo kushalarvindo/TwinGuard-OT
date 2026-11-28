@@ -5,6 +5,7 @@ import Header from './components/Header';
 import OnboardingModal from './components/OnboardingModal';
 import SettingsModal from './components/SettingsModal';
 
+import HardwarePage from './pages/HardwarePage';
 import OverviewPage from './pages/OverviewPage';
 import DigitalTwinPage from './pages/DigitalTwinPage';
 import TelemetryPage from './pages/TelemetryPage';
@@ -18,6 +19,7 @@ import DatasetsPage from './pages/DatasetsPage';
 import SystemPage from './pages/SystemPage';
 
 export type PageId =
+  | 'hardware'
   | 'overview'
   | 'twin'
   | 'telemetry'
@@ -48,6 +50,7 @@ export default function App() {
 
   const renderPage = () => {
     switch (page) {
+      case 'hardware':    return <HardwarePage />;
       case 'overview':    return <OverviewPage telemetry={telemetry} />;
       case 'twin':        return <DigitalTwinPage telemetry={telemetry} />;
       case 'telemetry':   return <TelemetryPage telemetry={telemetry} />;
@@ -70,13 +73,13 @@ export default function App() {
         currentPage={page}
         onNavigate={setPage}
       />
-      <Header
+      {page === 'hardware' ? <header className="header"><strong>ESP32 · USB hardware</strong></header> : <Header
         connected={telemetry.connected}
         latest={telemetry.latest}
         paused={telemetry.paused}
         onOpenTour={() => setIsTourOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
-      />
+      />}
       <main id="page-content" ref={mainRef} tabIndex={-1} className="main-content">
         {renderPage()}
       </main>

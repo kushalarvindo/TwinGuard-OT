@@ -4,6 +4,7 @@ import { Activity, BarChart2, ClipboardCheck, Cpu, Database, FlaskConical, Layou
 const sections = [
   { title: 'Water tank', items: [
     { id: 'overview', label: 'Tank overview', Icon: LayoutDashboard },
+    { id: 'hardware', label: 'Physical tank (USB)', Icon: Radio },
     { id: 'twin', label: 'Digital twin', Icon: Cpu },
     { id: 'telemetry', label: 'Sensor readings', Icon: Activity },
     { id: 'detection', label: 'Alerts', Icon: ShieldAlert },

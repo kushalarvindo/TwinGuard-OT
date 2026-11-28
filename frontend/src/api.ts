@@ -18,7 +18,28 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 // --- System ---
+interface HardwareStatus {
+  state: 'disabled' | 'waiting' | 'live' | 'stale' | 'error';
+  port: string;
+  message: string;
+  calibrated: boolean;
+  threshold: number;
+  log_id: string | null;
+  latest: {
+    timestamp: number;
+    distance_cm: number | null;
+    level_pct: number | null;
+    float_triggered: boolean;
+    pump_on: boolean;
+    status: string;
+    predicted_pct: number | null;
+    residual_pp: number | null;
+    residual_alert: boolean | null;
+  } | null;
+}
+
 export const api = {
+  hardware: (signal: AbortSignal) => request<HardwareStatus>('/hardware', { signal }),
   system: {
     status: () => request<SystemStatus>('/system/status'),
   },
